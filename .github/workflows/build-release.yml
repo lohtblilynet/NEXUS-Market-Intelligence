@@ -16,15 +16,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Assemble and verify update packages
+      - name: Assemble and verify source update
         shell: bash
         run: |
           cat release-assets/source/parts/*.b64 | tr -d '\n\r ' | base64 -d > NEXUS-Source.zip
-          cat release-assets/bootstrap/parts/*.b64 | tr -d '\n\r ' | base64 -d > NEXUS-Enable-Auto-Updates.zip
           echo "d58eafbe2c60bd982473ae5a04de6c401968e15b072c79af3ae92b5f52b9ea9c  NEXUS-Source.zip" | sha256sum -c -
-          echo "c3f94d599bfdca2ab0f9e12d09d0f8e5f1f15310c4df6c8e7c7e81d0913260fb  NEXUS-Enable-Auto-Updates.zip" | sha256sum -c -
+          unzip -t NEXUS-Source.zip
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create v1.0.2 NEXUS-Source.zip NEXUS-Enable-Auto-Updates.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "NEXUS 1.0.2 — обновления из приложения" --notes "Добавлена установка обновлений непосредственно из приложения. Для версии 1.0.0, запущенной через run_desktop.bat, нужен одноразовый переходный патч NEXUS-Enable-Auto-Updates.zip. После него дальнейшие версии устанавливаются кнопкой Обновить."
+          if gh release view v1.0.2 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release v1.0.2 already exists; no duplicate release created."
+          else
+            gh release create v1.0.2 NEXUS-Source.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "NEXUS 1.0.2 — обновления из приложения" --notes "Добавлена установка обновлений непосредственно из приложения. Для исходной версии 1.0.0 требуется одноразовое включение обновлятора. После этого последующие версии устанавливаются кнопкой «Обновить»."
+          fi
