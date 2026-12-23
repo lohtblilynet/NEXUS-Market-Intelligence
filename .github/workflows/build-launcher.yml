@@ -43,6 +43,8 @@ jobs:
           gh release upload v1.0.2 NEXUS.exe NEXUS-Launcher-Windows-x64.zip --repo "$env:GITHUB_REPOSITORY" --clobber
 
       - name: Verify release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: pwsh
         run: |
           gh release view v1.0.2 --repo "$env:GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
