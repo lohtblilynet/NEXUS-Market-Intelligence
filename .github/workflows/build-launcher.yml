@@ -21,16 +21,19 @@ jobs:
       - name: Compile GUI launcher
         shell: pwsh
         run: |
-          $csc = Get-ChildItem "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $csc) {
-            throw "C# compiler was not found on the Windows runner."
+          $source = Join-Path $env:GITHUB_WORKSPACE "launcher\NEXUSLauncher.cs"
+          if (-not (Test-Path -LiteralPath $source)) { throw "Launcher source not found: $source" }
+          $compiler = Join-Path $env:WINDIR "Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          if (-not (Test-Path -LiteralPath $compiler)) {
+            $compiler = Join-Path $env:WINDIR "Microsoft.NET\Framework\v4.0.30319\csc.exe"
           }
-          & $csc.FullName /nologo /target:winexe /platform:x64 /optimize+ /reference:System.Windows.Forms.dll /out:NEXUS.exe launcher/NEXUSLauncher.cs
+          if (-not (Test-Path -LiteralPath $compiler)) { throw "C# compiler not found." }
+          & $compiler /nologo /target:winexe /platform:x64 /optimize+ /reference:System.Windows.Forms.dll /out:NEXUS.exe $source
           if ($LASTEXITCODE -ne 0) { throw "C# compilation failed." }
           if (-not (Test-Path NEXUS.exe)) { throw "NEXUS.exe was not created." }
           New-Item -ItemType Directory -Force package | Out-Null
-          Copy-Item NEXUS.exe package/NEXUS.exe
-          Compress-Archive -Path package/NEXUS.exe -DestinationPath NEXUS-Launcher-Windows-x64.zip -Force
+          Copy-Item NEXUS.exe package\NEXUS.exe
+          Compress-Archive -Path package\NEXUS.exe -DestinationPath NEXUS-Launcher-Windows-x64.zip -Force
 
       - name: Publish launcher to current release
         env:
