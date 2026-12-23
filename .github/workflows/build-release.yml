@@ -19,8 +19,8 @@ jobs:
       - name: Assemble and verify update packages
         shell: bash
         run: |
-          cat source/parts/*.b64 | tr -d '\n\r ' | base64 -d > NEXUS-Source.zip
-          cat bootstrap/parts/*.b64 | tr -d '\n\r ' | base64 -d > NEXUS-Enable-Auto-Updates.zip
+          cat release-assets/source/parts/*.b64 | tr -d '\n\r ' | base64 -d > NEXUS-Source.zip
+          cat release-assets/bootstrap/parts/*.b64 | tr -d '\n\r ' | base64 -d > NEXUS-Enable-Auto-Updates.zip
           echo "d58eafbe2c60bd982473ae5a04de6c401968e15b072c79af3ae92b5f52b9ea9c  NEXUS-Source.zip" | sha256sum -c -
           echo "c3f94d599bfdca2ab0f9e12d09d0f8e5f1f15310c4df6c8e7c7e81d0913260fb  NEXUS-Enable-Auto-Updates.zip" | sha256sum -c -
       - name: Publish GitHub release
