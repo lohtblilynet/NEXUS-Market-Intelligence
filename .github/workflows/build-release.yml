@@ -4,9 +4,10 @@ on:
   push:
     branches: [main]
     paths:
-      - "source/READY.txt"
-      - "source/VERSION"
-      - ".github/workflows/build-release.yml"
+      - source/READY.txt
+      - source/VERSION
+      - source/SHA256
+      - .github/workflows/build-release.yml
   workflow_dispatch:
 
 permissions:
@@ -26,8 +27,9 @@ jobs:
             exit 1
           fi
           echo "NEXUS_VERSION=$version" >> "$GITHUB_ENV"
+          expected="$(tr -d '[:space:]' < source/SHA256)"
           cat release-assets/source/parts/*.b64 | tr -d '\n\r ' | base64 -d > NEXUS-Source.zip
-          echo "d58eafbe2c60bd982473ae5a04de6c401968e15b072c79af3ae92b5f52b9ea9c  NEXUS-Source.zip" | sha256sum -c -
+          echo "$expected  NEXUS-Source.zip" | sha256sum -c -
           unzip -t NEXUS-Source.zip
       - name: Publish GitHub release
         env:
