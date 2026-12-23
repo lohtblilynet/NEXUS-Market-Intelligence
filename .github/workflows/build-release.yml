@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "source/READY.txt"
+      - "source/VERSION"
       - ".github/workflows/build-release.yml"
   workflow_dispatch:
 
@@ -16,9 +17,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Assemble and verify source update
+      - name: Read version and assemble update package
         shell: bash
         run: |
+          version="$(tr -d '[:space:]' < source/VERSION)"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid version in source/VERSION: $version"
+            exit 1
+          fi
+          echo "NEXUS_VERSION=$version" >> "$GITHUB_ENV"
           cat release-assets/source/parts/*.b64 | tr -d '\n\r ' | base64 -d > NEXUS-Source.zip
           echo "d58eafbe2c60bd982473ae5a04de6c401968e15b072c79af3ae92b5f52b9ea9c  NEXUS-Source.zip" | sha256sum -c -
           unzip -t NEXUS-Source.zip
@@ -26,8 +33,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v1.0.2 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release v1.0.2 already exists; no duplicate release created."
+          tag="v$NEXUS_VERSION"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $tag already exists; no duplicate release created."
           else
-            gh release create v1.0.2 NEXUS-Source.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "NEXUS 1.0.2 — обновления из приложения" --notes "Добавлена установка обновлений непосредственно из приложения. Для исходной версии 1.0.0 требуется одноразовое включение обновлятора. После этого последующие версии устанавливаются кнопкой «Обновить»."
+            gh release create "$tag" NEXUS-Source.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "NEXUS $NEXUS_VERSION — in-app update" --notes "Обновление NEXUS. Установите его через кнопку «Обновить» в приложении."
           fi
