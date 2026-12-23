@@ -1,0 +1,45 @@
+name: Build NEXUS Windows launcher
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "launcher/NEXUSLauncher.cs"
+      - ".github/workflows/build-launcher.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Compile GUI launcher
+        shell: pwsh
+        run: |
+          $csc = Get-ChildItem "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $csc) {
+            throw "C# compiler was not found on the Windows runner."
+          }
+          & $csc.FullName /nologo /target:winexe /platform:x64 /optimize+ /reference:System.Windows.Forms.dll /out:NEXUS.exe launcher/NEXUSLauncher.cs
+          if ($LASTEXITCODE -ne 0) { throw "C# compilation failed." }
+          if (-not (Test-Path NEXUS.exe)) { throw "NEXUS.exe was not created." }
+          New-Item -ItemType Directory -Force package | Out-Null
+          Copy-Item NEXUS.exe package/NEXUS.exe
+          Compress-Archive -Path package/NEXUS.exe -DestinationPath NEXUS-Launcher-Windows-x64.zip -Force
+
+      - name: Publish launcher to current release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          gh release upload v1.0.2 NEXUS.exe NEXUS-Launcher-Windows-x64.zip --repo "$env:GITHUB_REPOSITORY" --clobber
+
+      - name: Verify release assets
+        shell: pwsh
+        run: |
+          gh release view v1.0.2 --repo "$env:GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
