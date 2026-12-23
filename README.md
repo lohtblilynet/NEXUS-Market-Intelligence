@@ -1,17 +1,17 @@
 # NEXUS Market Intelligence
 
-Windows desktop application for monitoring public FunPay offers, comparing supplier catalog data from PlayGate B2B, and tracking the store's own sales.
+NEXUS is a Windows desktop application for monitoring public FunPay offers, comparing PlayGate B2B supplier catalog data, calculating indicative margins, and tracking the store's own confirmed sales.
 
-## Releases and updates
+## In-app updates
 
-The application checks the latest GitHub Release and offers an in-app Update action. Source-launched installations receive NEXUS-Source.zip; packaged Windows installations receive NEXUS-Windows-x64.zip.
+The application checks the latest GitHub Release and offers an **Обновить** action. Source-launched installations (the current run_desktop.bat setup) download NEXUS-Source.zip. Packaged Windows installations can use NEXUS-Windows-x64.zip when that asset is published.
 
-The first 1.0.0 source-launcher build has an updater guard. Use the one-time NEXUS-Enable-Auto-Updates.zip asset from the first release to enable in-app updates. This patch replaces only the updater module and update-button handler; it does not reinstall the app or touch the data stored under %APPDATA%\NEXUS.
+The original 1.0.0 source launcher contains a guard that disables source-mode self-updating. It needs a one-time bootstrap patch to enable the updater. The bootstrap changes only desktop_main.py and nexus/updater.py; it does not reinstall the application or alter the database, PlayGate API key, settings, or virtual environment. Once enabled, future source updates are installed from the in-app button.
 
-## Build source
+## Release pipeline
 
-The versioned application source snapshot is stored at source/NEXUS-Desktop-Source.zip. GitHub Actions expands it, runs tests, builds the Windows executable and publishes versioned release assets whenever the source snapshot is updated with a new VERSION.
+GitHub Actions verifies the source update package and publishes a versioned release. The source update archive is kept under release assets in split Base64 parts so it can be assembled and SHA-256 verified by the workflow.
 
-## Local data
+## Local data and secrets
 
-API keys, settings, SQLite data and logs are kept outside release packages. Do not commit .env, data/, or credentials.
+Never commit .env, API keys, data/, SQLite databases, sales history, or logs. User data is stored outside the release assets and must be preserved during updates.
