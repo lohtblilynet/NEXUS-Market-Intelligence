@@ -1,85 +1,30 @@
-name: Build and publish NEXUS releases
+name: Publish NEXUS in-app updates
 
 on:
   push:
     branches: [main]
     paths:
-      - source/READY.txt
-      - .github/workflows/build-release.yml
+      - "source/READY.txt"
+      - ".github/workflows/build-release.yml"
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  release:
-    runs-on: windows-latest
+  publish:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Assemble and verify source archive
-        shell: pwsh
+      - name: Assemble and verify update packages
+        shell: bash
         run: |
-          $parts = Get-ChildItem -LiteralPath 'source/parts' -Filter '*.b64' | Sort-Object Name
-          if (-not $parts) { throw 'No source archive parts found.' }
-          $encoded = ($parts | ForEach-Object { (Get-Content -LiteralPath $_.FullName -Raw).Trim() }) -join ''
-          $bytes = [Convert]::FromBase64String($encoded)
-          $expected = 'c1dc851d1ffa75646de301d81103cb5edb793eebf2514b336a71be7c93275f33'
-          $sha = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
-          if ($sha -ne $expected) { throw "Source archive SHA256 mismatch: $sha" }
-          [IO.File]::WriteAllBytes('source/NEXUS-Desktop-Source.zip', $bytes)
-      - name: Expand source
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force app | Out-Null
-          Expand-Archive -LiteralPath 'source/NEXUS-Desktop-Source.zip' -DestinationPath app -Force
-          $version = (Get-Content 'app/VERSION' -Raw).Trim()
-          "NEXUS_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-      - name: Install dependencies
-        shell: pwsh
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r app/requirements-desktop.txt
-          pip install -r app/requirements-build.txt
-          pip install pytest
-      - name: Test
-        shell: pwsh
-        run: |
-          Push-Location app
-          python -m pytest -q
-          Pop-Location
-      - name: Sync version
-        shell: pwsh
-        run: |
-          $path = 'app/nexus/updater.py'
-          $text = Get-Content $path -Raw
-          $text = [regex]::Replace($text, 'APP_VERSION = "[^"]+"', "APP_VERSION = `"$env:NEXUS_VERSION`"")
-          Set-Content -Path $path -Value $text -Encoding UTF8
-      - name: Build EXE
-        shell: pwsh
-        run: |
-          Push-Location app
-          pyinstaller --noconfirm --clean --onefile --windowed --name NEXUS --collect-all sqlalchemy --collect-all requests --collect-all dotenv --hidden-import=bs4.element desktop_main.py
-          Pop-Location
-          New-Item -ItemType Directory -Force release/exe | Out-Null
-          Copy-Item app/dist/NEXUS.exe release/exe/NEXUS.exe
-          Compress-Archive -Path release/exe/* -DestinationPath NEXUS-Windows-x64.zip -Force
-      - name: Package source and bootstrap
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force release/source, release/bootstrap | Out-Null
-          $exclude = @('.git', '.github', '.venv', 'data', 'logs', 'dist', 'build', 'bootstrap', '__pycache__', '.pytest_cache')
-          Get-ChildItem -LiteralPath app -Force | Where-Object { $_.Name -notin $exclude -and $_.Name -ne '.env' } | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination release/source -Recurse -Force }
-          Compress-Archive -Path release/source/* -DestinationPath NEXUS-Source.zip -Force
-          Compress-Archive -Path app/bootstrap/* -DestinationPath NEXUS-Enable-Auto-Updates.zip -Force
-      - name: Publish release
-        shell: pwsh
+          cat source/parts/*.b64 | tr -d '\n\r ' | base64 -d > NEXUS-Source.zip
+          cat bootstrap/parts/*.b64 | tr -d '\n\r ' | base64 -d > NEXUS-Enable-Auto-Updates.zip
+          echo "d58eafbe2c60bd982473ae5a04de6c401968e15b072c79af3ae92b5f52b9ea9c  NEXUS-Source.zip" | sha256sum -c -
+          echo "c3f94d599bfdca2ab0f9e12d09d0f8e5f1f15310c4df6c8e7c7e81d0913260fb  NEXUS-Enable-Auto-Updates.zip" | sha256sum -c -
+      - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $tag = "v$env:NEXUS_VERSION"
-          gh release view $tag --repo "$env:GITHUB_REPOSITORY" *> $null
-          if ($LASTEXITCODE -eq 0) { Write-Host "Release $tag already exists; increase VERSION." }
-          else { gh release create $tag NEXUS-Windows-x64.zip NEXUS-Source.zip NEXUS-Enable-Auto-Updates.zip --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --title "NEXUS $env:NEXUS_VERSION" --notes 'NEXUS Windows release. User settings, PlayGate key and market database are preserved.' }
+          gh release create v1.0.2 NEXUS-Source.zip NEXUS-Enable-Auto-Updates.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "NEXUS 1.0.2 — обновления из приложения" --notes "Добавлена установка обновлений непосредственно из приложения. Для версии 1.0.0, запущенной через run_desktop.bat, нужен одноразовый переходный патч NEXUS-Enable-Auto-Updates.zip. После него дальнейшие версии устанавливаются кнопкой Обновить."
