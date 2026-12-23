@@ -5,9 +5,6 @@ on:
     branches: [main]
     paths:
       - source/READY.txt
-      - source/VERSION
-      - source/SHA256
-      - .github/workflows/build-release.yml
   workflow_dispatch:
 
 permissions:
@@ -28,7 +25,7 @@ jobs:
           fi
           echo "NEXUS_VERSION=$version" >> "$GITHUB_ENV"
           expected="$(tr -d '[:space:]' < source/SHA256)"
-          cat release-assets/source/parts/*.b64 | tr -d '\n\r ' | base64 -d > NEXUS-Source.zip
+          cat release-assets/source-v1.0.3/parts/*.b64 | tr -d '\n\r ' | base64 -d > NEXUS-Source.zip
           echo "$expected  NEXUS-Source.zip" | sha256sum -c -
           unzip -t NEXUS-Source.zip
       - name: Publish GitHub release
@@ -39,5 +36,5 @@ jobs:
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release $tag already exists; no duplicate release created."
           else
-            gh release create "$tag" NEXUS-Source.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "NEXUS $NEXUS_VERSION — in-app update" --notes "Обновление NEXUS. Установите его через кнопку «Обновить» в приложении."
+            gh release create "$tag" NEXUS-Source.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "NEXUS $NEXUS_VERSION — исправление обновлений" --notes "Исправлена установка обновлений в Windows: установщик дождётся завершения NEXUS, заменит файлы с проверкой, сохранит данные и перезапустит приложение через NEXUS.exe."
           fi
