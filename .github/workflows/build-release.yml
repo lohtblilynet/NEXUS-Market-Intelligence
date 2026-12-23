@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - source/NEXUS-Desktop-Source.zip
+      - source/parts/**
       - .github/workflows/build-release.yml
   workflow_dispatch:
 
@@ -19,6 +19,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Assemble and verify source archive
+        shell: pwsh
+        run: |
+          $parts = Get-ChildItem -LiteralPath 'source/parts' -Filter '*.b64' | Sort-Object Name
+          if (-not $parts) { throw 'No source archive parts found.' }
+          $encoded = ($parts | ForEach-Object { (Get-Content -LiteralPath $_.FullName -Raw).Trim() }) -join ''
+          $bytes = [Convert]::FromBase64String($encoded)
+          $expected = 'c1dc851d1ffa75646de301d81103cb5edb793eebf2514b336a71be7c93275f33'
+          $sha = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
+          if ($sha -ne $expected) { throw "Source archive SHA256 mismatch: $sha" }
+          [IO.File]::WriteAllBytes('source/NEXUS-Desktop-Source.zip', $bytes)
       - name: Expand source
         shell: pwsh
         run: |
