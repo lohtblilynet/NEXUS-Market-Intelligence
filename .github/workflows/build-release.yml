@@ -1,0 +1,74 @@
+name: Build and publish NEXUS releases
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - source/NEXUS-Desktop-Source.zip
+      - .github/workflows/build-release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Expand source
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force app | Out-Null
+          Expand-Archive -LiteralPath 'source/NEXUS-Desktop-Source.zip' -DestinationPath app -Force
+          $version = (Get-Content 'app/VERSION' -Raw).Trim()
+          "NEXUS_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Install dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r app/requirements-desktop.txt
+          pip install -r app/requirements-build.txt
+          pip install pytest
+      - name: Test
+        shell: pwsh
+        run: |
+          Push-Location app
+          python -m pytest -q
+          Pop-Location
+      - name: Sync version
+        shell: pwsh
+        run: |
+          $path = 'app/nexus/updater.py'
+          $text = Get-Content $path -Raw
+          $text = [regex]::Replace($text, 'APP_VERSION = "[^"]+"', "APP_VERSION = `"$env:NEXUS_VERSION`"")
+          Set-Content -Path $path -Value $text -Encoding UTF8
+      - name: Build EXE
+        shell: pwsh
+        run: |
+          Push-Location app
+          pyinstaller --noconfirm --clean --onefile --windowed --name NEXUS --collect-all sqlalchemy --collect-all requests --collect-all dotenv --hidden-import=bs4.element desktop_main.py
+          Pop-Location
+          New-Item -ItemType Directory -Force release/exe | Out-Null
+          Copy-Item app/dist/NEXUS.exe release/exe/NEXUS.exe
+          Compress-Archive -Path release/exe/* -DestinationPath NEXUS-Windows-x64.zip -Force
+      - name: Package source and bootstrap
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force release/source, release/bootstrap | Out-Null
+          $exclude = @('.git', '.github', '.venv', 'data', 'logs', 'dist', 'build', 'bootstrap', '__pycache__', '.pytest_cache')
+          Get-ChildItem -LiteralPath app -Force | Where-Object { $_.Name -notin $exclude -and $_.Name -ne '.env' } | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination release/source -Recurse -Force }
+          Compress-Archive -Path release/source/* -DestinationPath NEXUS-Source.zip -Force
+          Compress-Archive -Path app/bootstrap/* -DestinationPath NEXUS-Enable-Auto-Updates.zip -Force
+      - name: Publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "v$env:NEXUS_VERSION"
+          gh release view $tag --repo "$env:GITHUB_REPOSITORY" *> $null
+          if ($LASTEXITCODE -eq 0) { Write-Host "Release $tag already exists; increase VERSION." }
+          else { gh release create $tag NEXUS-Windows-x64.zip NEXUS-Source.zip NEXUS-Enable-Auto-Updates.zip --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --title "NEXUS $env:NEXUS_VERSION" --notes 'NEXUS Windows release. User settings, PlayGate key and market database are preserved.' }
